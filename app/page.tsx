@@ -5,7 +5,7 @@ import { getProducts } from "@/lib/store";
 
 async function PosContent() {
   await connection();
-  const products = getProducts();
+  const products = await getProducts();
   return <PosClient products={products} />;
 }
 

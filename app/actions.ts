@@ -31,7 +31,7 @@ export async function completeSaleAction(
   }
 
   try {
-    addSale(items);
+    await addSale(items);
     revalidatePath("/");
     revalidatePath("/records");
     return { ok: true };
@@ -51,10 +51,17 @@ export async function createProductAction(input: {
   const error = validateProductInput(input.name, input.price);
   if (error) return { ok: false, error };
 
-  addProduct(input);
-  revalidatePath("/");
-  revalidatePath("/products");
-  return { ok: true };
+  try {
+    await addProduct(input);
+    revalidatePath("/");
+    revalidatePath("/products");
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "상품 추가에 실패했습니다.",
+    };
+  }
 }
 
 export async function updateProductAction(
@@ -64,23 +71,37 @@ export async function updateProductAction(
   const error = validateProductInput(input.name, input.price);
   if (error) return { ok: false, error };
 
-  const updated = updateProduct(id, input);
-  if (!updated) {
-    return { ok: false, error: "수정할 상품을 찾을 수 없습니다." };
-  }
+  try {
+    const updated = await updateProduct(id, input);
+    if (!updated) {
+      return { ok: false, error: "수정할 상품을 찾을 수 없습니다." };
+    }
 
-  revalidatePath("/");
-  revalidatePath("/products");
-  return { ok: true };
+    revalidatePath("/");
+    revalidatePath("/products");
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "상품 수정에 실패했습니다.",
+    };
+  }
 }
 
 export async function deleteProductAction(id: string): Promise<ActionResult> {
-  const deleted = deleteProduct(id);
-  if (!deleted) {
-    return { ok: false, error: "삭제할 상품을 찾을 수 없습니다." };
-  }
+  try {
+    const deleted = await deleteProduct(id);
+    if (!deleted) {
+      return { ok: false, error: "삭제할 상품을 찾을 수 없습니다." };
+    }
 
-  revalidatePath("/");
-  revalidatePath("/products");
-  return { ok: true };
+    revalidatePath("/");
+    revalidatePath("/products");
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "상품 삭제에 실패했습니다.",
+    };
+  }
 }

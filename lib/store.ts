@@ -1,3 +1,5 @@
+import { getSupabaseClient } from "@/lib/supabase";
+
 export interface Product {
   id: string;
   name: string;
@@ -31,106 +33,149 @@ export interface TodaySummary {
   }>;
 }
 
-interface SebakuStore {
-  products: Product[];
-  sales: SaleRecord[];
+interface SaleRow {
+  id: string;
+  created_at: string;
+  total_amount: number;
+  sale_items: Array<{
+    product_id: string;
+    name: string;
+    emoji: string;
+    unit_price: number;
+    quantity: number;
+    subtotal: number;
+  }> | null;
 }
 
-const INITIAL_PRODUCTS: Product[] = [
-  {
-    id: "sebaku-original",
-    name: "세바쿠 오리지널",
-    price: 3500,
-    emoji: "🍪",
-  },
-  {
-    id: "sebaku-double-choco",
-    name: "세바쿠 더블초코",
-    price: 4000,
-    emoji: "🍫",
-  },
-  {
-    id: "sebaku-matcha-macadamia",
-    name: "세바쿠 말차마카다미아",
-    price: 4200,
-    emoji: "🍵",
-  },
-];
+export async function getProducts(): Promise<Product[]> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select("id, name, price, emoji")
+    .order("created_at", { ascending: true });
 
-declare global {
-  var __sebakuStore: SebakuStore | undefined;
-}
-
-function getStore(): SebakuStore {
-  if (!globalThis.__sebakuStore) {
-    globalThis.__sebakuStore = {
-      products: INITIAL_PRODUCTS.map((p) => ({ ...p })),
-      sales: [],
-    };
+  if (error) {
+    throw new Error(`상품 목록을 불러오지 못했습니다: ${error.message}`);
   }
-  return globalThis.__sebakuStore;
+
+  return data ?? [];
 }
 
-function createId(prefix: string): string {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-export function getProducts(): Product[] {
-  return getStore().products.map((p) => ({ ...p }));
-}
-
-export function addProduct(input: {
+export async function addProduct(input: {
   name: string;
   price: number;
   emoji?: string;
-}): Product {
-  const store = getStore();
-  const product: Product = {
-    id: createId("prod"),
-    name: input.name.trim(),
-    price: Math.round(input.price),
-    emoji: input.emoji?.trim() || "🍪",
-  };
-  store.products.push(product);
-  return { ...product };
+}): Promise<Product> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from("products")
+    .insert({
+      name: input.name.trim(),
+      price: Math.round(input.price),
+      emoji: input.emoji?.trim() || "🍪",
+    })
+    .select("id, name, price, emoji")
+    .single();
+
+  if (error || !data) {
+    throw new Error(`상품 추가에 실패했습니다: ${error?.message ?? "unknown"}`);
+  }
+
+  return data;
 }
 
-export function updateProduct(
+export async function updateProduct(
   id: string,
   input: { name: string; price: number; emoji?: string },
-): Product | null {
-  const store = getStore();
-  const target = store.products.find((p) => p.id === id);
-  if (!target) return null;
+): Promise<Product | null> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from("products")
+    .update({
+      name: input.name.trim(),
+      price: Math.round(input.price),
+      emoji: input.emoji?.trim() || "🍪",
+    })
+    .eq("id", id)
+    .select("id, name, price, emoji")
+    .maybeSingle();
 
-  target.name = input.name.trim();
-  target.price = Math.round(input.price);
-  target.emoji = input.emoji?.trim() || "🍪";
-  return { ...target };
+  if (error) {
+    throw new Error(`상품 수정에 실패했습니다: ${error.message}`);
+  }
+
+  return data;
 }
 
-export function deleteProduct(id: string): boolean {
-  const store = getStore();
-  const prevLen = store.products.length;
-  store.products = store.products.filter((p) => p.id !== id);
-  return store.products.length < prevLen;
+export async function deleteProduct(id: string): Promise<boolean> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from("products")
+    .delete()
+    .eq("id", id)
+    .select("id");
+
+  if (error) {
+    throw new Error(`상품 삭제에 실패했습니다: ${error.message}`);
+  }
+
+  return (data?.length ?? 0) > 0;
 }
 
-export function getSales(): SaleRecord[] {
-  return getStore().sales.map((sale) => ({
-    ...sale,
-    items: sale.items.map((item) => ({ ...item })),
+export async function getSales(): Promise<SaleRecord[]> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase
+    .from("sales")
+    .select(
+      "id, created_at, total_amount, sale_items(product_id, name, emoji, unit_price, quantity, subtotal)",
+    )
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    throw new Error(`판매 기록을 불러오지 못했습니다: ${error.message}`);
+  }
+
+  return ((data ?? []) as SaleRow[]).map((sale) => ({
+    id: sale.id,
+    createdAt: sale.created_at,
+    totalAmount: sale.total_amount,
+    items: (sale.sale_items ?? []).map((item) => ({
+      productId: item.product_id,
+      name: item.name,
+      emoji: item.emoji,
+      unitPrice: item.unit_price,
+      quantity: item.quantity,
+      subtotal: item.subtotal,
+    })),
   }));
 }
 
-export function addSale(
+export async function addSale(
   requestedItems: Array<{ productId: string; quantity: number }>,
-): SaleRecord {
-  const store = getStore();
-  const productMap = new Map(store.products.map((p) => [p.id, p]));
+): Promise<SaleRecord> {
+  const validRequests = requestedItems.filter(
+    (item) => item.productId && Math.floor(item.quantity) > 0,
+  );
+  if (validRequests.length === 0) {
+    throw new Error("유효한 판매 상품이 없습니다.");
+  }
 
+  const supabase = getSupabaseClient();
+  const productIds = Array.from(new Set(validRequests.map((item) => item.productId)));
+
+  const { data: products, error: productsError } = await supabase
+    .from("products")
+    .select("id, name, price, emoji")
+    .in("id", productIds);
+
+  if (productsError) {
+    throw new Error(`상품 정보를 확인하지 못했습니다: ${productsError.message}`);
+  }
+
+  const productMap = new Map((products ?? []).map((p) => [p.id, p]));
   const saleItems: SaleItem[] = [];
-  for (const req of requestedItems) {
+
+  for (const req of validRequests) {
     const product = productMap.get(req.productId);
     const quantity = Math.floor(req.quantity);
     if (!product || quantity <= 0) continue;
@@ -150,46 +195,84 @@ export function addSale(
   }
 
   const totalAmount = saleItems.reduce((sum, item) => sum + item.subtotal, 0);
-  const record: SaleRecord = {
-    id: createId("sale"),
-    createdAt: new Date().toISOString(),
-    items: saleItems,
-    totalAmount,
-  };
 
-  // Newest sale first
-  store.sales.unshift(record);
+  const { data: saleRow, error: saleError } = await supabase
+    .from("sales")
+    .insert({ total_amount: totalAmount })
+    .select("id, created_at, total_amount")
+    .single();
+
+  if (saleError || !saleRow) {
+    throw new Error(`판매 저장에 실패했습니다: ${saleError?.message ?? "unknown"}`);
+  }
+
+  const { error: itemsError } = await supabase.from("sale_items").insert(
+    saleItems.map((item) => ({
+      sale_id: saleRow.id,
+      product_id: item.productId,
+      name: item.name,
+      emoji: item.emoji,
+      unit_price: item.unitPrice,
+      quantity: item.quantity,
+      subtotal: item.subtotal,
+    })),
+  );
+
+  if (itemsError) {
+    await supabase.from("sales").delete().eq("id", saleRow.id);
+    throw new Error(`판매 상세 내역 저장에 실패했습니다: ${itemsError.message}`);
+  }
+
   return {
-    ...record,
-    items: record.items.map((item) => ({ ...item })),
+    id: saleRow.id,
+    createdAt: saleRow.created_at,
+    totalAmount: saleRow.total_amount,
+    items: saleItems,
   };
 }
 
-function getKstDateKey(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
+function getKstTodayStartIso(): string {
+  const dateKey = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(date);
+  }).format(new Date());
+
+  return new Date(`${dateKey}T00:00:00+09:00`).toISOString();
 }
 
-export function getTodaySummary(): TodaySummary {
-  const sales = getStore().sales;
-  const todayKey = getKstDateKey(new Date());
+export async function getTodaySummary(): Promise<TodaySummary> {
+  const supabase = getSupabaseClient();
+  const todayStartIso = getKstTodayStartIso();
+
+  const { data, error } = await supabase
+    .from("sales")
+    .select("total_amount, sale_items(name, emoji, quantity)")
+    .gte("created_at", todayStartIso);
+
+  if (error) {
+    throw new Error(`오늘 매출 요약을 불러오지 못했습니다: ${error.message}`);
+  }
 
   let totalAmount = 0;
   let totalOrders = 0;
-  const countMap = new Map<string, { name: string; emoji: string; quantity: number }>();
+  const countMap = new Map<
+    string,
+    { name: string; emoji: string; quantity: number }
+  >();
 
-  for (const sale of sales) {
-    if (getKstDateKey(new Date(sale.createdAt)) !== todayKey) {
-      continue;
-    }
+  for (const sale of data ?? []) {
     totalOrders += 1;
-    totalAmount += sale.totalAmount;
+    totalAmount += sale.total_amount;
 
-    for (const item of sale.items) {
+    const items = (sale.sale_items ?? []) as Array<{
+      name: string;
+      emoji: string;
+      quantity: number;
+    }>;
+
+    for (const item of items) {
       const key = `${item.emoji}::${item.name}`;
       const existing = countMap.get(key);
       if (existing) {

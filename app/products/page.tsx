@@ -5,7 +5,7 @@ import { getProducts } from "@/lib/store";
 
 async function ProductsContent() {
   await connection();
-  const products = getProducts();
+  const products = await getProducts();
   return <ProductsClient products={products} />;
 }
 

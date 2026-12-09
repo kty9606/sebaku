@@ -6,8 +6,7 @@ import { getSales, getTodaySummary } from "@/lib/store";
 
 async function RecordsContent() {
   await connection();
-  const summary = getTodaySummary();
-  const sales = getSales();
+  const [summary, sales] = await Promise.all([getTodaySummary(), getSales()]);
 
   return (
     <div className="space-y-6">
@@ -17,7 +16,7 @@ async function RecordsContent() {
             판매 기록
           </h1>
           <p className="text-xs text-[#8C654C]">
-            서버에 저장된 오늘 매출과 전체 판매 내역입니다.
+            Supabase에 저장된 오늘 매출과 전체 판매 내역입니다.
           </p>
         </div>
         <RefreshButton />
