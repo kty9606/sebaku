@@ -7,6 +7,10 @@ import {
   deleteProduct,
   updateProduct,
 } from "@/lib/store";
+import {
+  createServerSupabaseClient,
+  getAuthenticatedSeller,
+} from "@/lib/supabase";
 
 export interface ActionResult {
   ok: boolean;
@@ -21,6 +25,44 @@ function validateProductInput(name: string, price: number): string | null {
     return "가격은 1원 이상의 숫자로 입력해 주세요.";
   }
   return null;
+}
+
+export async function signInSellerAction(input: {
+  email: string;
+  password: string;
+}): Promise<ActionResult> {
+  const email = input.email.trim().toLowerCase();
+  const password = input.password;
+
+  if (!email || !password) {
+    return { ok: false, error: "이메일과 비밀번호를 모두 입력해 주세요." };
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase.auth.signInWithPassword({
+    email,
+    password,
+  });
+
+  if (error) {
+    return { ok: false, error: "이메일 또는 비밀번호가 올바르지 않습니다." };
+  }
+
+  const { data: isSeller, error: rpcError } = await supabase.rpc("is_seller");
+  if (rpcError || !isSeller) {
+    await supabase.auth.signOut();
+    return { ok: false, error: "등록된 판매자 계정이 아닙니다." };
+  }
+
+  revalidatePath("/products");
+  return { ok: true };
+}
+
+export async function signOutSellerAction(): Promise<ActionResult> {
+  const supabase = await createServerSupabaseClient();
+  await supabase.auth.signOut();
+  revalidatePath("/products");
+  return { ok: true };
 }
 
 export async function completeSaleAction(
@@ -48,11 +90,16 @@ export async function createProductAction(input: {
   price: number;
   emoji?: string;
 }): Promise<ActionResult> {
+  const auth = await getAuthenticatedSeller();
+  if (!auth) {
+    return { ok: false, error: "판매자 로그인이 필요합니다." };
+  }
+
   const error = validateProductInput(input.name, input.price);
   if (error) return { ok: false, error };
 
   try {
-    await addProduct(input);
+    await addProduct(input, auth.supabase);
     revalidatePath("/");
     revalidatePath("/products");
     return { ok: true };
@@ -68,11 +115,16 @@ export async function updateProductAction(
   id: string,
   input: { name: string; price: number; emoji?: string },
 ): Promise<ActionResult> {
+  const auth = await getAuthenticatedSeller();
+  if (!auth) {
+    return { ok: false, error: "판매자 로그인이 필요합니다." };
+  }
+
   const error = validateProductInput(input.name, input.price);
   if (error) return { ok: false, error };
 
   try {
-    const updated = await updateProduct(id, input);
+    const updated = await updateProduct(id, input, auth.supabase);
     if (!updated) {
       return { ok: false, error: "수정할 상품을 찾을 수 없습니다." };
     }
@@ -89,8 +141,13 @@ export async function updateProductAction(
 }
 
 export async function deleteProductAction(id: string): Promise<ActionResult> {
+  const auth = await getAuthenticatedSeller();
+  if (!auth) {
+    return { ok: false, error: "판매자 로그인이 필요합니다." };
+  }
+
   try {
-    const deleted = await deleteProduct(id);
+    const deleted = await deleteProduct(id, auth.supabase);
     if (!deleted) {
       return { ok: false, error: "삭제할 상품을 찾을 수 없습니다." };
     }

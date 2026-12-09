@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@/lib/supabase";
 
 export interface Product {
@@ -61,12 +62,15 @@ export async function getProducts(): Promise<Product[]> {
   return data ?? [];
 }
 
-export async function addProduct(input: {
-  name: string;
-  price: number;
-  emoji?: string;
-}): Promise<Product> {
-  const supabase = getSupabaseClient();
+export async function addProduct(
+  input: {
+    name: string;
+    price: number;
+    emoji?: string;
+  },
+  client?: SupabaseClient,
+): Promise<Product> {
+  const supabase = client ?? getSupabaseClient();
   const { data, error } = await supabase
     .from("products")
     .insert({
@@ -87,8 +91,9 @@ export async function addProduct(input: {
 export async function updateProduct(
   id: string,
   input: { name: string; price: number; emoji?: string },
+  client?: SupabaseClient,
 ): Promise<Product | null> {
-  const supabase = getSupabaseClient();
+  const supabase = client ?? getSupabaseClient();
   const { data, error } = await supabase
     .from("products")
     .update({
@@ -107,8 +112,11 @@ export async function updateProduct(
   return data;
 }
 
-export async function deleteProduct(id: string): Promise<boolean> {
-  const supabase = getSupabaseClient();
+export async function deleteProduct(
+  id: string,
+  client?: SupabaseClient,
+): Promise<boolean> {
+  const supabase = client ?? getSupabaseClient();
   const { data, error } = await supabase
     .from("products")
     .delete()
@@ -219,7 +227,6 @@ export async function addSale(
   );
 
   if (itemsError) {
-    await supabase.from("sales").delete().eq("id", saleRow.id);
     throw new Error(`판매 상세 내역 저장에 실패했습니다: ${itemsError.message}`);
   }
 

@@ -1,12 +1,20 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ProductsClient } from "@/components/ProductsClient";
+import { SellerLoginForm } from "@/components/SellerLoginForm";
 import { getProducts } from "@/lib/store";
+import { getAuthenticatedSeller } from "@/lib/supabase";
 
 async function ProductsContent() {
   await connection();
+  const auth = await getAuthenticatedSeller();
+
+  if (!auth) {
+    return <SellerLoginForm />;
+  }
+
   const products = await getProducts();
-  return <ProductsClient products={products} />;
+  return <ProductsClient products={products} sellerEmail={auth.seller.email} />;
 }
 
 export default function ProductsPage() {
@@ -14,7 +22,7 @@ export default function ProductsPage() {
     <Suspense
       fallback={
         <div className="py-12 text-center text-sm text-[#8C654C]">
-          상품 목록을 불러오는 중입니다...
+          판매자 인증 상태를 확인하는 중입니다...
         </div>
       }
     >

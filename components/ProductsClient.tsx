@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   createProductAction,
   deleteProductAction,
+  signOutSellerAction,
   updateProductAction,
 } from "@/app/actions";
 import { formatKRW } from "@/lib/format";
@@ -14,9 +15,10 @@ const EMOJI_PRESETS = ["🍪", "🍫", "🍵", "🧈", "🍓", "🥜", "🍋", "
 
 interface ProductsClientProps {
   products: Product[];
+  sellerEmail: string;
 }
 
-export function ProductsClient({ products }: ProductsClientProps) {
+export function ProductsClient({ products, sellerEmail }: ProductsClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -111,15 +113,38 @@ export function ProductsClient({ products }: ProductsClientProps) {
     });
   }
 
+  function handleSignOut() {
+    startTransition(async () => {
+      await signOutSellerAction();
+      router.refresh();
+    });
+  }
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-bold text-[#4A2C1D] sm:text-xl">
-          상품 관리
-        </h1>
-        <p className="text-xs text-[#8C654C]">
-          쿠키 메뉴를 추가, 수정, 삭제하면 판매 화면에 바로 반영됩니다.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-bold text-[#4A2C1D] sm:text-xl">
+            상품 관리
+          </h1>
+          <p className="text-xs text-[#8C654C]">
+            쿠키 메뉴를 추가, 수정, 삭제하면 판매 화면에 바로 반영됩니다.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="rounded-xl border border-[#EADBC8] bg-white px-3 py-1.5 text-xs font-semibold text-[#6B3F23]">
+            🔐 {sellerEmail}
+          </span>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={handleSignOut}
+            className="rounded-xl border border-[#EADBC8] bg-white px-3 py-1.5 text-xs font-bold text-[#6B3F23] shadow-sm transition-colors hover:bg-[#F5E9DA] disabled:opacity-60"
+          >
+            로그아웃
+          </button>
+        </div>
       </div>
 
       {feedback && (
